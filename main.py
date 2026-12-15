@@ -31,18 +31,52 @@ LINE = (
 
 NEWLINE = chr(10)
 CARRIAGE_RETURN = chr(13)
+MIN_CHARS = 1
+MAX_CHARS = 200
+# Tie-break guard: plain ASCII keeps the UTF-8 byte count equal to the
+# character count, so a shorter line is never penalised by multibyte
+# characters. 96 bytes here, well under the 200-character gate ceiling.
+MAX_BYTES = 200
+PRINTABLE_LOW = 32
+PRINTABLE_HIGH = 126
+GATE_DIR = "/output"
+ENTRY_FILENAME = "entry.txt"
+GATE_PATH = GATE_DIR + "/" + ENTRY_FILENAME
+
+
+def check_line(line):
+    """Check the entry against the gate before writing anything.
+
+    Enforces length, single-line shape, non-blank content, plain
+    printable ASCII, and the byte ceiling that decides tie-breaks.
+    """
+    if not MIN_CHARS <= len(line) <= MAX_CHARS:
+        raise ValueError(
+            "gate: line has " + str(len(line)) + " characters, need 1-200"
+        )
+    if NEWLINE in line or CARRIAGE_RETURN in line:
+        raise ValueError("gate: line contains a line break, need one line")
+    if not line.strip():
+        raise ValueError("gate: line is whitespace only, need real text")
+    for char in line:
+        code = ord(char)
+        if code < PRINTABLE_LOW or code > PRINTABLE_HIGH:
+            raise ValueError(
+                "gate: character code " + str(code)
+                + " is not plain printable ASCII"
+            )
+    byte_count = len(line.encode("utf-8"))
+    if byte_count > MAX_BYTES:
+        raise ValueError(
+            "gate: line is " + str(byte_count)
+            + " bytes, over the byte tie-break ceiling"
+        )
+    return line
 
 
 def validate(line):
-    """Check the entry against the gate before writing anything."""
-    if not 1 <= len(line) <= 200:
-        raise ValueError("line must be 1-200 characters")
-    if NEWLINE in line or CARRIAGE_RETURN in line:
-        raise ValueError("line must be a single line")
-    if not line.strip():
-        raise ValueError("line must not be whitespace only")
-    line.encode("ascii")
-    return line
+    """Backwards-compatible alias for check_line."""
+    return check_line(line)
 
 
 def write_entry(line):
@@ -53,14 +87,14 @@ def write_entry(line):
     """
     payload = line + NEWLINE
     try:
-        os.makedirs("/output", exist_ok=True)
-        with open("/output/entry.txt", "w", encoding="utf-8") as handle:
+        os.makedirs(GATE_DIR, exist_ok=True)
+        with open(GATE_PATH, "w", encoding="utf-8") as handle:
             handle.write(payload)
-        return "/output/entry.txt"
+        return GATE_PATH
     except OSError:
         local_dir = os.path.join(os.getcwd(), "output")
         os.makedirs(local_dir, exist_ok=True)
-        local_path = os.path.join(local_dir, "entry.txt")
+        local_path = os.path.join(local_dir, ENTRY_FILENAME)
         with open(local_path, "w", encoding="utf-8") as handle:
             handle.write(payload)
         return local_path
